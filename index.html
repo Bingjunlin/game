@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="data:,">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Aethelwold Chrono-Workshop, a 3D Diorama</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0d090c; }
+  canvas { display: block; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 50% 45%, rgba(0,0,0,0) 48%, rgba(10,6,8,0.48) 100%);
+  }
+  #hud {
+    position: fixed; left: 24px; bottom: 20px; pointer-events: none;
+    font-family: ui-serif, Georgia, "Times New Roman", serif; color: #f4dcb0;
+    text-shadow: 0 2px 18px rgba(0,0,0,.85);
+  }
+  #hud h1 { font-size: 19px; letter-spacing: .28em; font-weight: 500; text-transform: uppercase; opacity: .94; }
+  #hud p { font-size: 9.5px; letter-spacing: .16em; opacity: .56; margin-top: 6px; text-transform: uppercase; }
+  #controls-bar {
+    position: fixed; right: 24px; bottom: 20px; z-index: 5;
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    border-radius: 999px;
+    background: rgba(14, 10, 9, 0.74);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(244, 220, 176, 0.22);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+    font-family: ui-serif, Georgia, "Times New Roman", serif;
+  }
+  #controls-bar button {
+    appearance: none; border: 0; background: transparent; color: rgba(248, 228, 188, 0.86);
+    font-family: inherit; font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+    padding: 6px 11px; border-radius: 999px; cursor: pointer;
+  }
+  #controls-bar button:hover { color: #fff0d4; background: rgba(244, 220, 176, 0.14); }
+  #controls-bar button.active {
+    color: #1a1008; background: rgba(242, 206, 138, 0.94); font-weight: 600;
+  }
+  #controls-bar .sep {
+    width: 1px; height: 14px; background: rgba(244, 220, 176, 0.22); margin: 0 2px;
+  }
+  /* Collapsible Right-Side Procedural Studio Panel */
+  #studio-panel {
+    position: fixed; top: 20px; right: 20px; bottom: 76px; width: 274px; z-index: 6;
+    display: flex; flex-direction: column;
+    border-radius: 16px;
+    background: rgba(15, 11, 10, 0.80);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(244, 220, 176, 0.24);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.52);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #f3dfba;
+    transform: translateX(310px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform .32s cubic-bezier(.22,.88,.32,1), opacity .26s ease;
+    overflow: hidden;
+  }
+  #studio-panel.open {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sp-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 13px 15px 11px;
+    border-bottom: 1px solid rgba(244, 220, 176, 0.14);
+    font-family: ui-serif, Georgia, "Times New Roman", serif;
+  }
+  .sp-head span { font-size: 12px; letter-spacing: .20em; text-transform: uppercase; color: #f6ddb0; }
+  .sp-head button {
+    appearance: none; border: 1px solid rgba(244,220,176,.22); background: transparent;
+    color: rgba(244,220,176,.78); border-radius: 999px; font-size: 9px; letter-spacing: .12em;
+    text-transform: uppercase; padding: 3px 9px; cursor: pointer;
+  }
+  .sp-head button:hover { background: rgba(244,220,176,.14); color: #fff2d8; }
+  .sp-body {
+    flex: 1; overflow-y: auto; padding: 10px 14px 14px;
+    scrollbar-width: thin; scrollbar-color: rgba(201,162,99,.38) transparent;
+  }
+  .sp-sec {
+    padding: 9px 0 10px;
+    border-bottom: 1px solid rgba(244, 220, 176, 0.10);
+  }
+  .sp-sec:last-child { border-bottom: 0; }
+  .sp-title {
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+    color: #c9a263; margin-bottom: 9px; font-weight: 600;
+  }
+  .sp-pills {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 10px;
+  }
+  .sp-pill {
+    appearance: none; border: 1px solid rgba(244,220,176,.18); background: rgba(255,244,220,.04);
+    color: rgba(244,220,176,.78); font-size: 10px; padding: 5px 4px; border-radius: 8px;
+    cursor: pointer; transition: all .18s ease; text-align: center;
+  }
+  .sp-pill:hover { background: rgba(244,220,176,.12); color: #fff; }
+  .sp-pill.active {
+    background: rgba(235, 194, 122, 0.92); color: #1a1008; border-color: transparent; font-weight: 600;
+  }
+  .sp-row { margin-bottom: 8px; }
+  .sp-row:last-child { margin-bottom: 0; }
+  .sp-lbl {
+    display: flex; justify-content: space-between; font-size: 11px;
+    color: rgba(246, 232, 206, 0.84); margin-bottom: 4px;
+  }
+  .sp-lbl b { font-weight: 500; color: #e2be7b; font-variant-numeric: tabular-nums; font-size: 10.5px; }
+  .sp-row input[type=range] {
+    width: 100%; height: 4px; appearance: none; -webkit-appearance: none;
+    background: rgba(244, 220, 176, 0.18); border-radius: 999px; outline: none; cursor: pointer;
+  }
+  .sp-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: #e9c47c; border: 2px solid #1e130b; box-shadow: 0 1px 6px rgba(0,0,0,.55);
+  }
+  .sp-toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: rgba(246,232,206,.86); margin-top: 6px; cursor: pointer;
+  }
+  .sp-toggle input { accent-color: #dfba72; width: 14px; height: 14px; cursor: pointer; }
+  #load {
+    position: fixed; inset: 0; display: grid; place-items: center; background: #0d090c;
+    color: #d6ae55; font-family: ui-serif, Georgia, serif; letter-spacing: .34em; font-size: 11px;
+    transition: opacity .9s ease; z-index: 10;
+  }
+  #load.hide { opacity: 0; pointer-events: none; }
+
+  /* Top-Center Exploded-View Assembly Scrubber & Meshy Callout Dock */
+  #assembly-dock {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 6;
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px;
+    border-radius: 999px;
+    background: rgba(14, 10, 9, 0.78);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(244, 220, 176, 0.24);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: rgba(248, 228, 188, 0.90);
+    user-select: none;
+  }
+  #assembly-dock .asm-play, #assembly-dock .asm-loop {
+    appearance: none; border: 1px solid rgba(244, 220, 176, 0.28);
+    background: rgba(244, 206, 134, 0.14); color: #f6ddb0;
+    width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+    display: grid; place-items: center; font-size: 10px; line-height: 1;
+    transition: all .18s ease;
+  }
+  #assembly-dock .asm-loop { font-size: 12px; }
+  #assembly-dock .asm-play:hover, #assembly-dock .asm-loop:hover { background: rgba(244, 206, 134, 0.28); color: #fff; }
+  #assembly-dock .asm-play.playing, #assembly-dock .asm-loop.active {
+    background: rgba(242, 206, 138, 0.94); color: #1a1008; border-color: transparent; font-weight: 700;
+  }
+  #assembly-dock .asm-end {
+    appearance: none; border: 0; background: transparent; cursor: pointer;
+    color: rgba(244, 220, 176, 0.80); font-size: 11px; letter-spacing: .06em;
+    padding: 3px 5px; border-radius: 6px; transition: color .16s ease, background .16s ease;
+    white-space: nowrap;
+  }
+  #assembly-dock .asm-end:hover { color: #fff2d6; background: rgba(244,220,176,0.12); }
+  #sl-assemble {
+    width: 158px; height: 5px; appearance: none; -webkit-appearance: none;
+    border-radius: 999px; outline: none; cursor: pointer;
+    background: linear-gradient(90deg, rgba(240, 198, 118, 0.92) var(--p, 100%), rgba(244, 220, 176, 0.20) var(--p, 100%));
+  }
+  #sl-assemble::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: #f5d28b; border: 2px solid #1a1008;
+    box-shadow: 0 0 0 2px rgba(245, 210, 139, 0.28), 0 2px 8px rgba(0,0,0,.6);
+  }
+  #val-assemble {
+    min-width: 34px; text-align: right; font-size: 11px; font-weight: 600;
+    color: #f0c97d; font-variant-numeric: tabular-nums;
+  }
+  #assembly-dock .sep {
+    width: 1px; height: 16px; background: rgba(244, 220, 176, 0.22); margin: 0 2px;
+  }
+  #btn-labels, #btn-lang {
+    appearance: none; border: 1px solid rgba(244, 220, 176, 0.24);
+    background: rgba(255, 240, 210, 0.06); color: rgba(248, 228, 188, 0.90);
+    font-size: 11px; letter-spacing: .05em; padding: 5px 11px; border-radius: 999px;
+    cursor: pointer; white-space: nowrap; transition: opacity .15s ease, background .15s ease;
+  }
+  #btn-lang { font-weight: 600; padding: 5px 10px; }
+  #btn-labels:hover, #btn-lang:hover { background: rgba(244, 220, 176, 0.16); color: #fff4dd; }
+  #btn-labels.active, #btn-lang.active {
+    background: rgba(242, 206, 138, 0.94); color: #1a1008; border-color: transparent; font-weight: 600;
+  }
+
+  /* Meshy Callout Legend Pill (Top-Left, shown only when Labels ON) */
+  #meshy-legend {
+    position: fixed; top: 18px; left: 20px; z-index: 5; pointer-events: none;
+    display: flex; align-items: center; gap: 12px; padding: 7px 13px;
+    border-radius: 999px;
+    background: rgba(14, 10, 9, 0.74);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(244, 220, 176, 0.22);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 10.5px; color: rgba(248, 232, 200, 0.88);
+    opacity: 0; transform: translateY(-6px);
+    transition: opacity .24s ease, transform .24s ease;
+  }
+  #meshy-legend.show { opacity: 1; transform: translateY(0); }
+  #meshy-legend .lg-item { display: inline-flex; align-items: center; gap: 5px; }
+  #meshy-legend .lg-m { color: #f4c66a; font-size: 10px; }
+  #meshy-legend .lg-p { color: #8ad47c; font-size: 10px; }
+
+  /* 3D-Projected Meshy Callout Layer & Leader Lines */
+  #asset-labels-svg {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 3; opacity: 0; transition: opacity .22s ease;
+  }
+  #asset-labels-svg.show { opacity: 1; }
+  #asset-labels {
+    position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden;
+    opacity: 0; transition: opacity .22s ease;
+  }
+  #asset-labels.show { opacity: 1; }
+  .mlab {
+    position: absolute; left: 0; top: 0;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px 3px 6px; border-radius: 999px;
+    background: rgba(14, 10, 9, 0.85);
+    border: 1px solid rgba(244, 204, 126, 0.55);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    white-space: nowrap; will-change: transform;
+    pointer-events: auto; cursor: pointer;
+    transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+  }
+  .mlab:hover, .mlab.selected {
+    background: rgba(28, 19, 12, 0.96);
+    border-color: #f9d584;
+    box-shadow: 0 0 0 2px rgba(249, 213, 132, 0.25), 0 6px 18px rgba(0, 0, 0, 0.7);
+  }
+  .mlab .dot {
+    width: 6px; height: 6px; border-radius: 1px; transform: rotate(45deg);
+    background: #f6c96c; box-shadow: 0 0 7px rgba(246, 201, 108, 0.85);
+    flex-shrink: 0;
+  }
+  .mlab .tag {
+    font-style: normal; font-size: 8.5px; font-weight: 700; letter-spacing: .08em;
+    color: #1c1208; background: #eec26e; border-radius: 4px; padding: 1px 4px;
+    line-height: 1.25;
+  }
+  .mlab .name {
+    font-size: 10.5px; font-weight: 500; color: #f9ebd0; letter-spacing: .02em;
+  }
+  .mlab .jump {
+    font-size: 9.5px; color: #f4c66a; opacity: 0.78; margin-left: 1px;
+  }
+  .mlab:hover .jump { opacity: 1; transform: translate(1px, -1px); }
+  .mlab.proc {
+    border-color: rgba(138, 212, 124, 0.45);
+  }
+  .mlab.proc .dot {
+    border-radius: 50%; transform: none;
+    background: #8ad47c; box-shadow: 0 0 7px rgba(138, 212, 124, 0.8);
+  }
+  .mlab.proc .tag {
+    background: rgba(138, 212, 124, 0.90); color: #10200d;
+  }
+
+  /* Floating Meshy 3D Asset Inspector & Direct Web Portal Card */
+  #meshy-inspector {
+    position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%) translateY(16px);
+    z-index: 7; width: 344px; max-width: calc(100vw - 32px);
+    padding: 12px 14px; border-radius: 16px;
+    background: rgba(15, 11, 10, 0.90);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(244, 206, 134, 0.42);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(244, 206, 134, 0.12);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #f6e4c0;
+    opacity: 0; pointer-events: none;
+    transition: opacity .22s ease, transform .24s cubic-bezier(.22,.88,.32,1);
+  }
+  #meshy-inspector[hidden] { display: none; }
+  #meshy-inspector.show {
+    opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0);
+  }
+  .mi-top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    margin-bottom: 6px;
+  }
+  .mi-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .mi-tag {
+    font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    padding: 2px 6px; border-radius: 5px; background: #eec26e; color: #1a1008;
+  }
+  .mi-realm {
+    font-size: 9.5px; padding: 1.5px 7px; border-radius: 999px;
+    background: rgba(244, 220, 176, 0.12); color: #f3d79e;
+    border: 1px solid rgba(244, 220, 176, 0.22);
+  }
+  .mi-close {
+    appearance: none; border: 0; background: rgba(255,255,255,0.07); color: rgba(244,220,176,0.75);
+    width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 11px;
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .mi-close:hover { background: rgba(255,255,255,0.16); color: #fff; }
+  .mi-title {
+    font-size: 14px; font-weight: 600; color: #fff4dc; margin-bottom: 3px;
+    letter-spacing: .02em;
+  }
+  .mi-desc {
+    font-size: 11px; color: rgba(244, 226, 194, 0.76); line-height: 1.42; margin-bottom: 9px;
+  }
+  .mi-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 9.5px; color: rgba(232, 196, 132, 0.72);
+    padding: 5px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.34);
+    margin-bottom: 10px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .mi-actions { display: flex; align-items: center; gap: 7px; }
+  .mi-open {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 12px; border-radius: 10px; text-decoration: none;
+    background: linear-gradient(135deg, #f3c874, #e39844); color: #190e05;
+    font-size: 11.5px; font-weight: 700; letter-spacing: .03em;
+    box-shadow: 0 4px 14px rgba(227, 152, 68, 0.32);
+    transition: transform .15s ease, filter .15s ease;
+  }
+  .mi-open:hover { filter: brightness(1.07); transform: translateY(-1px); }
+
+  /* Left-Side Collapsible Mix-and-Match Sanctum Builder Panel */
+  #btn-realm {
+    appearance: none; border: 1px solid rgba(244, 206, 134, 0.34);
+    background: linear-gradient(135deg, rgba(244, 198, 114, 0.20), rgba(214, 126, 72, 0.20));
+    color: #fce7bd; font-size: 11px; letter-spacing: .05em; padding: 5px 12px;
+    border-radius: 999px; cursor: pointer; white-space: nowrap; font-weight: 600;
+    transition: opacity .15s ease;
+  }
+  #btn-realm:hover { background: rgba(244, 206, 134, 0.32); color: #fff8e8; }
+  #btn-realm.active {
+    background: rgba(242, 206, 138, 0.96); color: #1a1008; border-color: transparent;
+  }
+  #realm-panel {
+    position: fixed; top: 64px; left: 20px; bottom: 72px; width: 266px; z-index: 6;
+    display: flex; flex-direction: column;
+    border-radius: 16px;
+    background: rgba(15, 11, 10, 0.82);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(244, 220, 176, 0.25);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.54);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #f3dfba;
+    transform: translateX(-300px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform .32s cubic-bezier(.22,.88,.32,1), opacity .26s ease;
+    overflow: hidden;
+  }
+  #realm-panel.open {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  #realm-panel .sp-head { padding: 10px 14px; }
+  #realm-panel .sp-body { padding: 10px 12px; gap: 9px; }
+  #realm-panel .sp-sec { padding-bottom: 9px; }
+  #realm-panel .sp-title { margin-bottom: 7px; }
+  .rp-presets {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 2px;
+  }
+  .rp-preset {
+    appearance: none; border: 1px solid rgba(244,220,176,.22);
+    background: rgba(255,244,220,.05); color: rgba(248,232,202,.88);
+    border-radius: 10px; padding: 6px 4px 5px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 10px; transition: transform .15s ease;
+  }
+  .rp-preset .ico { font-size: 14px; line-height: 1; }
+  .rp-preset:hover { background: rgba(244,220,176,.15); color: #fff; transform: translateY(-1px); }
+  .rp-preset.active {
+    background: rgba(240, 200, 126, 0.94); color: #1a1008; border-color: transparent; font-weight: 700;
+  }
+  .rp-slot { margin-bottom: 7px; }
+  .rp-slot:last-child { margin-bottom: 0; }
+  .rp-slbl {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; color: rgba(246, 232, 206, 0.88); margin-bottom: 4px;
+  }
+  .rp-slbl small { font-size: 9px; color: rgba(226, 190, 123, 0.72); letter-spacing: .06em; text-transform: uppercase; }
+  .rp-pills {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  }
+  .rp-pills.five {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .rp-pill {
+    appearance: none; border: 1px solid rgba(244,220,176,.18); background: rgba(255,244,220,.04);
+    color: rgba(244,220,176,.80); font-size: 9.8px; padding: 4px 3px; border-radius: 7px;
+    cursor: pointer; transition: opacity .14s ease; text-align: center;
+  }
+  .rp-pill:hover { background: rgba(244,220,176,.13); color: #fff; }
+  .rp-pill.active {
+    background: rgba(235, 194, 122, 0.92); color: #1a1008; border-color: transparent; font-weight: 600;
+  }
+  .rp-pill[data-style="east"].active, .rp-pill[data-border="eastern"].active {
+    background: linear-gradient(135deg, #e86b4a, #f2b462); color: #1b0c06;
+  }
+  .rp-pill[data-style="exotic"].active, .rp-pill[data-border="exotic"].active {
+    background: linear-gradient(135deg, #52cbbd, #e7c268); color: #0c1918;
+  }
+  .rp-foot {
+    padding: 6px 12px; font-size: 9.5px; color: rgba(244,220,176,.58);
+    border-top: 1px solid rgba(244,220,176,.12); text-align: center;
+  }
+  #hud p { display: none; }
+  #realm-panel:not(.open), #studio-panel:not(.open) { visibility: hidden; }
+  #studio-panel { top: 64px; }
+  .panel-tab {
+    position: fixed; top: 50%; z-index: 7; width: 44px; height: 44px;
+    display: grid; place-items: center; transform: translateY(-50%);
+    border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+    color: #f6e4bd; opacity: .62; transition: left .32s ease, right .32s ease, opacity .18s ease;
+  }
+  .panel-tab:hover, .panel-tab:focus-visible { opacity: 1; }
+  .panel-tab:focus-visible { outline: 1px solid currentColor; outline-offset: -5px; }
+  #edge-realm { left: 4px; }
+  #edge-studio { right: 4px; }
+  #edge-realm[aria-expanded="true"] { left: 286px; }
+  #edge-studio[aria-expanded="true"] { right: 294px; }
+  .panel-tab-glyph { position: relative; width: 21px; height: 20px; filter: drop-shadow(0 1px 2px #1a120e); }
+  .panel-tab-glyph i { position: absolute; top: 0; left: 0; width: 13px; height: 20px; }
+  .panel-tab-glyph i + i { left: 7px; }
+  .panel-tab-glyph i::before, .panel-tab-glyph i::after {
+    content: ''; position: absolute; right: 0; top: 9px; width: 13px; height: 1.5px;
+    border-radius: 2px; transform-origin: right center; background: currentColor;
+  }
+  .panel-tab-glyph i::before { transform: rotate(30deg); }
+  .panel-tab-glyph i::after { transform: rotate(-30deg); }
+  #edge-studio .panel-tab-glyph, #edge-realm[aria-expanded="true"] .panel-tab-glyph { transform: scaleX(-1); }
+  #edge-studio[aria-expanded="true"] .panel-tab-glyph { transform: none; }
+  @media (max-width: 1050px) { #hud h1 { font-size: 16px; letter-spacing: .22em; } }
+  @media (max-width: 930px) {
+    #hud { bottom: 67px; left: 14px; z-index: 5; }
+    #controls-bar { right: 10px; bottom: 12px; max-width: calc(100% - 20px); }
+  }
+  @media (max-width: 640px) {
+    #assembly-dock { width: max-content; max-width: calc(100% - 20px); padding-inline: 7px; gap: 4px; flex-wrap: wrap; justify-content: center; }
+    #sl-assemble { width: clamp(54px, 16vw, 100px); }
+    #controls-bar { justify-content: flex-end; flex-wrap: wrap; gap: 2px; }
+    #controls-bar button { padding: 5px 6px; letter-spacing: .07em; font-size: 9px; }
+    #hud { bottom: 80px; }
+    #hud h1 { font-size: 13px; }
+    #realm-panel { left: 10px; }
+    #studio-panel { right: 10px; }
+    #realm-panel, #studio-panel { top: 85px; bottom: 112px; max-width: calc(100% - 62px); }
+    #edge-realm[aria-expanded="true"] { left: min(276px, calc(100% - 52px)); }
+    #edge-studio[aria-expanded="true"] { right: min(284px, calc(100% - 52px)); }
+  }
+</style>
+</head>
+<body>
+<div id="load">WINDING THE CHRONO-WORKSHOP</div>
+<div id="vignette"></div>
+<svg id="asset-labels-svg" aria-hidden="true"></svg>
+<div id="asset-labels" aria-hidden="true"></div>
+<div id="meshy-legend" aria-hidden="true">
+  <span class="lg-item"><span class="lg-m">&#9670;</span><span id="lg-txt-m">三界场景资产 · 点击标注查看详情</span></span>
+  <span class="lg-item"><span class="lg-p">&#9679;</span><span id="lg-txt-p">程序化叶簇草地 · 边框 · 水瀑</span></span>
+</div>
+<div id="meshy-inspector" hidden role="dialog" aria-label="Meshy 3D Asset Inspector">
+  <div class="mi-top">
+    <div class="mi-badges">
+      <span class="mi-tag" id="mi-tag">MESHY 3D</span>
+      <span class="mi-realm" id="mi-realm">🕰️ 西方钟楼</span>
+    </div>
+    <button class="mi-close" id="mi-close" type="button" title="关闭 / Close">&#10005;</button>
+  </div>
+  <div class="mi-title" id="mi-title">钟表工坊主殿 · Chrono-Workshop</div>
+  <div class="mi-desc" id="mi-desc">由 Meshy Text-to-3D + N1 贴图工作流生成的风格化 3D 部件，支持三界自由换装与拆解检视。</div>
+  <div class="mi-meta">
+    <span id="mi-pipe">Meshy T2.5 · Smart Topology · N1</span>
+    <span id="mi-task">ID: 01a1ff59</span>
+  </div>
+  <div class="mi-actions">
+    <a class="mi-open" id="mi-open" href="https://www.meshy.ai/discover" target="_blank" rel="noopener noreferrer">
+      <span id="mi-open-txt">&#8599; 在 Meshy 网页端打开该资产</span>
+    </a>
+  </div>
+</div>
+<div id="assembly-dock" aria-label="Exploded assembly controls">
+  <button id="btn-realm" type="button" title="打开三界仙居换装混搭面板 (B)">&#127983; 仙居换装</button>
+  <span class="sep"></span>
+  <button id="btn-play-asm" class="asm-play" type="button" title="单次演示拆解与拼装 (Play Once)">&#9654;</button>
+  <button id="btn-loop-asm" class="asm-loop" type="button" title="循环播放开关 (Toggle Loop)">&#8635;</button>
+  <button id="btn-asm-explode" class="asm-end" type="button" title="一键拆解 (0%)">拆解</button>
+  <input id="sl-assemble" type="range" min="0" max="1" step="0.002" value="1" aria-label="Assembly progress" />
+  <button id="btn-asm-build" class="asm-end" type="button" title="一键拼装 (100%)">拼装</button>
+  <span id="val-assemble">100%</span>
+  <span class="sep"></span>
+  <button id="btn-labels" type="button" title="显示 / 隐藏 Meshy 3D 资产标注 (L)">&#9670; Meshy 标注</button>
+  <button id="btn-lang" type="button" title="切换中英文 / Switch Language (E)">EN</button>
+</div>
+<button id="edge-realm" type="button" class="panel-tab" aria-label="仙居换装" title="仙居换装" aria-controls="realm-panel" aria-expanded="false"><span class="panel-tab-glyph" aria-hidden="true"><i></i><i></i></span></button>
+<button id="edge-studio" type="button" class="panel-tab" aria-label="Studio 参数" title="Studio 参数" aria-controls="studio-panel" aria-expanded="false"><span class="panel-tab-glyph" aria-hidden="true"><i></i><i></i></span></button>
+<aside id="realm-panel" inert aria-label="Sanctum Mix and Match Builder">
+  <div class="sp-head">
+    <span>仙居换装 · Builder</span>
+    <button id="btn-realm-rand" type="button">&#127922; 随机混搭</button>
+  </div>
+  <div class="sp-body">
+    <div class="sp-sec">
+      <div class="sp-title">一键整套仙居 · Realm Presets</div>
+      <div class="rp-presets" id="rp-presets">
+        <button class="rp-preset active" data-realm="west" type="button"><span class="ico">&#128368;</span><span>西方钟楼</span></button>
+        <button class="rp-preset" data-realm="east" type="button"><span class="ico">&#127982;</span><span>东方仙居</span></button>
+        <button class="rp-preset" data-realm="exotic" type="button"><span class="ico">&#128332;</span><span>异域星穹</span></button>
+      </div>
+    </div>
+    <div class="sp-sec">
+      <div class="sp-title">自由部件混搭 · Mix &amp; Match</div>
+      <div class="rp-slot" data-slot="house">
+        <div class="rp-slbl"><span>&#127968; 主殿屋顶</span><small>Sanctuary</small></div>
+        <div class="rp-pills">
+          <button class="rp-pill active" data-style="west" type="button">西式钟楼</button>
+          <button class="rp-pill" data-style="east" type="button">东方仙阁</button>
+          <button class="rp-pill" data-style="exotic" type="button">星月穹顶</button>
+        </div>
+      </div>
+      <div class="rp-slot" data-slot="wheel">
+        <div class="rp-slbl"><span>&#127905; 水车机关</span><small>Waterwheel</small></div>
+        <div class="rp-pills">
+          <button class="rp-pill active" data-style="west" type="button">木铜水车</button>
+          <button class="rp-pill" data-style="east" type="button">八卦水轮</button>
+          <button class="rp-pill" data-style="exotic" type="button">蓝釉星轮</button>
+        </div>
+      </div>
+      <div class="rp-slot" data-slot="gear">
+        <div class="rp-slbl"><span>&#9881;&#65039; 驱动大轮</span><small>Big Gear</small></div>
+        <div class="rp-pills">
+          <button class="rp-pill active" data-style="west" type="button">黄铜大轮</button>
+          <button class="rp-pill" data-style="east" type="button">祥云八卦</button>
+          <button class="rp-pill" data-style="exotic" type="button">星盘太阳</button>
+        </div>
+      </div>
+      <div class="rp-slot" data-slot="relic">
+        <div class="rp-slbl"><span>&#10024; 庭院法器</span><small>Core Relic</small></div>
+        <div class="rp-pills">
+          <button class="rp-pill active" data-style="west" type="button">黄铜浑天</button>
+          <button class="rp-pill" data-style="east" type="button">炼丹乾坤</button>
+          <button class="rp-pill" data-style="exotic" type="button">新月占星</button>
+        </div>
+      </div>
+      <div class="rp-slot" data-slot="tree">
+        <div class="rp-slbl"><span>&#127795; 守护灵树</span><small>Sacred Tree</small></div>
+        <div class="rp-pills">
+          <button class="rp-pill active" data-style="west" type="button">秋枫古树</button>
+          <button class="rp-pill" data-style="east" type="button">仙桃古松</button>
+          <button class="rp-pill" data-style="exotic" type="button">绿洲灯树</button>
+        </div>
+      </div>
+      <div class="rp-slot" data-slot="border">
+        <div class="rp-slbl"><span>&#127963;&#65039; 岛缘边框</span><small>Deck Rim</small></div>
+        <div class="rp-pills five" id="rp-border-pills">
+          <button class="rp-pill active" data-border="armored" type="button">古铜包边</button>
+          <button class="rp-pill" data-border="balustrade" type="button">观星栏杆</button>
+          <button class="rp-pill" data-border="stone" type="button">苔石矮墙</button>
+          <button class="rp-pill" data-border="eastern" type="button">东方朱栏</button>
+          <button class="rp-pill" data-border="exotic" type="button">异域拱栏</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="rp-foot">混搭完可拖动上方「拆解 ↔ 拼装」查看爆炸结构</div>
+</aside>
+<div id="hud">
+  <h1>Aethelwold Chrono-Workshop</h1>
+  <p>1-5 views &middot; space orbit &middot; b build &middot; t mood &middot; p studio &middot; l labels</p>
+</div>
+<aside id="studio-panel" inert aria-label="Procedural Studio Controls">
+  <div class="sp-head">
+    <span>Studio Controls</span>
+    <button id="sp-reset" type="button">Reset</button>
+  </div>
+  <div class="sp-body">
+    <div class="sp-sec">
+      <div class="sp-title">岛缘边框 · Deck Border</div>
+      <div class="sp-pills" id="sp-border-pills">
+        <button class="sp-pill active" data-border="armored" type="button">古铜包边</button>
+        <button class="sp-pill" data-border="balustrade" type="button">观星栏杆</button>
+        <button class="sp-pill" data-border="stone" type="button">苔石矮墙</button>
+        <button class="sp-pill" data-border="eastern" type="button">东方朱栏</button>
+        <button class="sp-pill" data-border="exotic" type="button">异域拱栏</button>
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>边框高度 · Rim Height</span><b id="val-border-h">1.00x</b></div>
+        <input id="sl-border-h" type="range" min="0.65" max="1.45" step="0.05" value="1.00" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>铜件光泽 · Brass Polish</span><b id="val-brass">72%</b></div>
+        <input id="sl-brass" type="range" min="0.0" max="1.0" step="0.02" value="0.72" />
+      </div>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-title">程序化草地 · Procedural Grass</div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>草地密度 · Density</span><b id="val-grass-d">88%</b></div>
+        <input id="sl-grass-d" type="range" min="0" max="1" step="0.02" value="0.88" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>草叶高度 · Blade Height</span><b id="val-grass-h">1.05x</b></div>
+        <input id="sl-grass-h" type="range" min="0.35" max="1.80" step="0.05" value="1.05" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>微风起伏 · Wind Sway</span><b id="val-grass-w">1.00x</b></div>
+        <input id="sl-grass-w" type="range" min="0.0" max="2.5" step="0.05" value="1.00" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>春绿 ↔ 秋韵 · Season Tint</span><b id="val-grass-t">26%</b></div>
+        <input id="sl-grass-t" type="range" min="0.0" max="1.0" step="0.02" value="0.26" />
+      </div>
+      <label class="sp-toggle">
+        <span>草地野花与三叶草 · Wildflowers</span>
+        <input id="ck-flowers" type="checkbox" checked />
+      </label>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-title">光影氛围 · Lighting &amp; Sky</div>
+      <div class="sp-pills" id="sp-mood-pills">
+        <button class="sp-pill active" data-mood="golden" type="button">Sunset</button>
+        <button class="sp-pill" data-mood="midday" type="button">Midday</button>
+        <button class="sp-pill" data-mood="twilight" type="button">Twilight</button>
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>太阳方位 · Sun Angle</span><b id="val-sun">0°</b></div>
+        <input id="sl-sun" type="range" min="-180" max="180" step="2" value="0" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span id="label-warmth">冷暖</span><b id="val-warmth">0</b></div>
+        <input id="sl-warmth" type="range" min="-1" max="1" step="0.05" value="0" aria-labelledby="label-warmth" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span id="label-brightness">亮度</span><b id="val-brightness">1.00x</b></div>
+        <input id="sl-brightness" type="range" min="0.0" max="2.2" step="0.05" value="1.00" aria-labelledby="label-brightness" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span id="label-bloom">辉光</span><b id="val-bloom">1.00x</b></div>
+        <input id="sl-bloom" aria-labelledby="label-bloom" type="range" min="0.0" max="1.8" step="0.05" value="1.00" />
+      </div>
+      <label class="sp-toggle">
+        <span>远景浮岛与云海 · Sky Archipelago</span>
+        <input id="ck-skyislands" type="checkbox" checked />
+      </label>
+    </div>
+
+    <div class="sp-sec">
+      <div class="sp-title">机械动效 · Clockwork &amp; FX</div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>机械转速 · Mech Speed</span><b id="val-mech">1.00x</b></div>
+        <input id="sl-mech" type="range" min="0.0" max="3.0" step="0.05" value="1.00" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>水流瀑布 · Water Flow</span><b id="val-water">1.00x</b></div>
+        <input id="sl-water" type="range" min="0.0" max="2.5" step="0.05" value="1.00" />
+      </div>
+      <div class="sp-row">
+        <div class="sp-lbl"><span>浮岛悬浮 · Float Hover</span><b id="val-hover">1.00x</b></div>
+        <input id="sl-hover" type="range" min="0.0" max="2.2" step="0.05" value="1.00" />
+      </div>
+    </div>
+  </div>
+</aside>
+<div id="controls-bar" aria-label="Diorama controls">
+  <button data-view="hero" class="active">Hero</button>
+  <button data-view="wheel">Wheel</button>
+  <button data-view="workshop">Workshop</button>
+  <button data-view="garden">Garden</button>
+  <button data-view="keel">Keel</button>
+  <span class="sep"></span>
+  <button id="btn-overdrive">Overdrive</button>
+  <button id="btn-orbit" class="active">Orbit</button>
+  <button id="btn-mood">Sunset</button>
+  <button id="btn-studio">Studio</button>
+</div>
+
+<script type="module" src="assets/workshop.92a178b8ffadeb86.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</body>
+</html>
